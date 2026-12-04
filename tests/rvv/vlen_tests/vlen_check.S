@@ -10,9 +10,9 @@
 
         RVV_TEST_BEGIN
 
-        /* 1. Read vlenb and check power-of-two >= 32 */
-        csrr    s0, vlenb               /* s0 = VLEN / 8 (32, 64, 128, or 256) */
-        li      t0, 32
+        /* 1. Read vlenb and check power-of-two >= 16 */
+        csrr    s0, vlenb               /* s0 = VLEN / 8 (16, 32, 64, 128, or 256) */
+        li      t0, 16
         bltu    s0, t0, fail_1
         addi    t0, s0, -1
         and     t0, s0, t0

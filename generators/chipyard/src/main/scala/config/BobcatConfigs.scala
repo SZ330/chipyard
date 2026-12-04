@@ -6,6 +6,13 @@ import freechips.rocketchip.devices.tilelink.{BootROMLocated}
 // ---------------------
 // Bobcat Configs
 // ---------------------
+class SmallBobcatV128Config extends Config(
+  new boom.common.WithVector(1, vLen = 128) ++
+  new boom.common.WithBoomDebugHarness ++
+  new WithCustomBootROM ++
+  new boom.common.WithNSmallBooms(1) ++
+  new chipyard.config.AbstractConfig)
+
 class SmallBobcatConfig extends Config(
   new boom.common.WithVector(1) ++
   new boom.common.WithBoomDebugHarness ++                        // Enable debug harness
