@@ -156,7 +156,7 @@ SFC_MFC_TARGETS = \
 	$(MFC_TOP_SMEMS_JSON) \
 	$(MFC_TOP_HRCHY_JSON) \
 	$(MFC_MODEL_HRCHY_JSON) \
-	$(MFC_MODEL_SMEMS_JSON) \
+	$(MFC_MODEL_SMEMS_JSON_IF_EMITTED) \
 	$(MFC_FILELIST) \
 	$(MFC_BB_MODS_FILELIST) \
 	$(GEN_COLLATERAL_DIR)
@@ -191,8 +191,16 @@ endif
 	if [ $(SFC_LEVEL) = low ]; then jq -s '[.[][]]' $(EXTRA_ANNO_FILE) $(SFC_EXTRA_ANNO_FILE) > $(FINAL_ANNO_FILE); fi
 	if [ $(SFC_LEVEL) = none ]; then cat $(EXTRA_ANNO_FILE) > $(FINAL_ANNO_FILE); fi
 
+# Rerun robustness: SFC_LEVEL, EXTRA_FIRRTL_OPTIONS and MFC_LOWERING_OPTIONS are only set by the
+# $(eval)s in the recipe above, which is skipped when $(FINAL_ANNO_FILE) is already up to date
+# (e.g. rerunning after a failed SFC/firtool step). SFC was then invoked with "-X" and no value
+# and firtool with an empty --lowering-options. If that recipe did not run in this make
+# invocation, recompute the three values here with the same logic as above.
+MFC_YOSYS_LOWERING_SUFFIX := ,disallowPackedArrays
 $(SFC_MFC_TARGETS) &: private TMP_DIR := $(shell mktemp -d -t cy-XXXXXXXX)
 $(SFC_MFC_TARGETS) &: $(FIRRTL_FILE) $(FINAL_ANNO_FILE) $(SFC_LEVEL) $(EXTRA_FIRRTL_OPTIONS)
+	$(if $(strip $(SFC_LEVEL)),,$(eval SFC_FLAGS_RECOMPUTED := 1)$(eval SFC_LEVEL := $(if $(or $(ENABLE_CUSTOM_FIRRTL_PASS),$(shell grep -s "Fixed<" $(FIRRTL_FILE))),low,none)))
+	$(if $(SFC_FLAGS_RECOMPUTED),$(eval EXTRA_FIRRTL_OPTIONS += $(if $(filter low,$(SFC_LEVEL)),$(SFC_REPL_SEQ_MEM)))$(eval MFC_LOWERING_OPTIONS = $(MFC_BASE_LOWERING_OPTIONS)$(if $(ENABLE_YOSYS_FLOW),$(MFC_YOSYS_LOWERING_SUFFIX))))
 	rm -rf $(GEN_COLLATERAL_DIR)
 	$(call run_scala_main,tapeout,barstools.tapeout.transforms.GenerateModelStageMain,\
 		--no-dedup \
@@ -209,11 +217,11 @@ $(SFC_MFC_TARGETS) &: $(FIRRTL_FILE) $(FINAL_ANNO_FILE) $(SFC_LEVEL) $(EXTRA_FIR
 	@if [ $(SFC_LEVEL) = low ]; then cat $(SFC_ANNO_FILE) | jq 'del(.[] | select(.target | test("io.cpu"))?)' > $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json; fi
 	@if [ $(SFC_LEVEL) = low ]; then cat $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json | jq 'del(.[] | select(.class | test("SRAMAnnotation"))?)' > $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json; fi
 	@if [ $(SFC_LEVEL) = low ]; then cat $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json > $(SFC_ANNO_FILE) && rm $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json && rm $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json; fi
-	firtool \
+	$(if $(MFC_EXPAND_AGG_DONTTOUCH),$(base_dir)/scripts/expand-aggregate-donttouch.py --in-fir $(SFC_FIRRTL_FILE) --in-anno $(SFC_ANNO_FILE) --out-anno $(TMP_DIR)/expanded.sfc.anno.json && mv $(TMP_DIR)/expanded.sfc.anno.json $(SFC_ANNO_FILE))
+	$(FIRTOOL) \
 		--format=fir \
-		--dedup \
+		$(MFC_VERSIONED_FLAGS) \
 		--export-module-hierarchy \
-		--emit-metadata \
 		--verify-each=true \
 		--warn-on-unprocessed-annotations \
 		--disable-annotation-classless \
@@ -222,7 +230,6 @@ $(SFC_MFC_TARGETS) &: $(FIRRTL_FILE) $(FINAL_ANNO_FILE) $(SFC_LEVEL) $(EXTRA_FIR
 		--lowering-options=$(MFC_LOWERING_OPTIONS) \
 		--repl-seq-mem \
 		--repl-seq-mem-file=$(MFC_SMEMS_CONF) \
-		--repl-seq-mem-circuit=$(MODEL) \
 		--annotation-file=$(SFC_ANNO_FILE) \
 		--split-verilog \
 		-o $(GEN_COLLATERAL_DIR) \
@@ -260,11 +267,14 @@ $(TOP_SMEMS_CONF) $(MODEL_SMEMS_CONF) &:  $(MFC_SMEMS_CONF) $(MFC_MODEL_HRCHY_JS
 
 # This file is for simulation only. VLSI flows should replace this file with one containing hard SRAMs
 TOP_MACROCOMPILER_MODE ?= --mode synflops
-$(TOP_SMEMS_FILE) $(TOP_SMEMS_FIR) &: $(TOP_SMEMS_CONF)
+# barstools MacroCompiler ignores -f (it never writes $(TOP_SMEMS_FIR)/$(MODEL_SMEMS_FIR)), so
+# listing those files as targets made both rules permanently out of date: every make re-ran
+# MacroCompiler, rewrote the *.mems.v files and re-verilated the simulator. Only the .v is a target.
+$(TOP_SMEMS_FILE) &: $(TOP_SMEMS_CONF)
 	$(call run_scala_main,tapeout,barstools.macros.MacroCompiler,-n $(TOP_SMEMS_CONF) -v $(TOP_SMEMS_FILE) -f $(TOP_SMEMS_FIR) $(TOP_MACROCOMPILER_MODE))
 
 MODEL_MACROCOMPILER_MODE = --mode synflops
-$(MODEL_SMEMS_FILE) $(MODEL_SMEMS_FIR) &: $(MODEL_SMEMS_CONF) | $(TOP_SMEMS_FILE)
+$(MODEL_SMEMS_FILE) &: $(MODEL_SMEMS_CONF) | $(TOP_SMEMS_FILE)
 	$(call run_scala_main,tapeout,barstools.macros.MacroCompiler, -n $(MODEL_SMEMS_CONF) -v $(MODEL_SMEMS_FILE) -f $(MODEL_SMEMS_FIR) $(MODEL_MACROCOMPILER_MODE))
 
 ########################################################################################

@@ -170,6 +170,25 @@ MFC_BB_MODS_FILELIST = $(GEN_COLLATERAL_DIR)/firrtl_black_box_resource_files.f
 MFC_TOP_SMEMS_JSON = $(GEN_COLLATERAL_DIR)/metadata/seq_mems.json
 MFC_MODEL_SMEMS_JSON = $(GEN_COLLATERAL_DIR)/metadata/tb_seq_mems.json
 
+# firtool (MFC) binary. The pinned version is 1.30.0 (conda-reqs/chipyard.yaml).
+# Newer releases (checked: CIRCT firtool-1.65.0) removed --dedup (now default; --no-dedup
+# opts out), --emit-metadata and --repl-seq-mem-circuit (--repl-seq-mem alone emits the
+# metadata for the main circuit), and no longer emit metadata/tb_seq_mems.json.
+# Each of those flags is passed only if `$(FIRTOOL) --help` lists it, so 1.30.0 keeps the
+# original invocation. Releases that require FIRRTL >= 2.0.0 input (e.g. 1.99.1) cannot
+# parse Chisel 3.5's "FIRRTL version 1.1.0" output and are not usable here.
+FIRTOOL ?= firtool
+FIRTOOL_HELP_WORDS := $(shell $(FIRTOOL) --help 2>/dev/null)
+MFC_VERSIONED_FLAGS = \
+	$(if $(filter --dedup,$(FIRTOOL_HELP_WORDS)),--dedup) \
+	$(if $(filter --emit-metadata,$(FIRTOOL_HELP_WORDS)),--emit-metadata) \
+	$(if $(filter --repl-seq-mem-circuit=%,$(FIRTOOL_HELP_WORDS)),--repl-seq-mem-circuit=$(MODEL))
+# firtool releases without --emit-metadata do not write tb_seq_mems.json (nothing consumes it)
+MFC_MODEL_SMEMS_JSON_IF_EMITTED = $(if $(filter --emit-metadata,$(FIRTOOL_HELP_WORDS)),$(MFC_MODEL_SMEMS_JSON))
+# firtool releases without --repl-seq-mem-circuit (checked: 1.65.0) reject a DontTouch on a
+# non-passive aggregate port; expand those to per-leaf DontTouch (same semantics, as SFC does)
+MFC_EXPAND_AGG_DONTTOUCH = $(if $(filter --repl-seq-mem-circuit=%,$(FIRTOOL_HELP_WORDS)),,1)
+
 # macrocompiler smems in/output
 SFC_SMEMS_CONF ?= $(build_dir)/$(long_name).sfc.mems.conf
 TOP_SMEMS_CONF ?= $(build_dir)/$(long_name).top.mems.conf

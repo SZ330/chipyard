@@ -10,6 +10,9 @@
 #include "verilated_vcd_c.h"
 #endif // CY_FST_TRACE
 #endif // VM_TRACE
+#if VM_COVERAGE
+#include "verilated_cov.h"
+#endif
 #include <fesvr/dtm.h>
 #include <fesvr/tsi.h>
 #include "remote_bitbang.h"
@@ -358,6 +361,11 @@ done_processing:
     tfp->close();
   if (vcdfile)
     fclose(vcdfile);
+#endif
+
+#if VM_COVERAGE
+  // Opt-in coverage build (sims/verilator VERILATOR_COVERAGE=1): dump the counters into the cwd.
+  VerilatedCov::write("coverage.dat");
 #endif
 
   if (dtm && dtm->exit_code())

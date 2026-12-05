@@ -26,8 +26,14 @@ export SIM_NAME = verilator
 # verilator simulator types and rules
 #########################################################################################
 sim_prefix = simulator
-sim = $(sim_dir)/$(sim_prefix)-$(MODEL_PACKAGE)-$(CONFIG)
-sim_debug = $(sim_dir)/$(sim_prefix)-$(MODEL_PACKAGE)-$(CONFIG)-debug
+# VERILATOR_COVERAGE=1: opt-in line + user (SV cover) coverage instrumentation. The RTL is unchanged;
+# the binary and model dir get a "-cov"/".cov" suffix so they never clobber the plain build, and
+# emulator.cc writes coverage.dat into the run's cwd on exit.
+VERILATOR_COVERAGE ?= 0
+COV_SUFFIX := $(if $(filter 1,$(VERILATOR_COVERAGE)),-cov,)
+COV_OPTS := $(if $(filter 1,$(VERILATOR_COVERAGE)),--coverage-line --coverage-user,)
+sim = $(sim_dir)/$(sim_prefix)-$(MODEL_PACKAGE)-$(CONFIG)$(COV_SUFFIX)
+sim_debug = $(sim_dir)/$(sim_prefix)-$(MODEL_PACKAGE)-$(CONFIG)$(COV_SUFFIX)-debug
 
 WAVEFORM_FLAG=-v$(sim_out_name).vcd
 
@@ -154,6 +160,16 @@ TIMESCALE_OPTS := $(shell verilator --version | perl -lne 'if (/(\d.\d+)/ && $$1
 # see: https://github.com/ucb-bar/riscv-mini/issues/31
 MAX_WIDTH_OPTS = $(shell verilator --version | perl -lne 'if (/(\d.\d+)/ && $$1 > 4.016) { print "--max-num-width 1048576"; }')
 
+# Verilator 5 (pinned is 4.226) errors on intra-assignment delays (SimJTAG.v `assign #0.1`) unless
+# told how to handle timing; --no-timing ignores them as 4.x did. It also promotes implicit
+# int-to-enum conversion (Ocelot tt_id.sv `id_state_replay <= '0`) to the ENUMVALUE error.
+VERILATOR5_OPTS := $(shell verilator --version | perl -lne 'if (/Verilator (\d+)\./ && $$1 >= 5) { print "--no-timing -Wno-ENUMVALUE"; }')
+# Verilator 5's verilated.mk compiles every model .cpp with `-include V<top>__pch.h.{fast,slow}`
+# placed after the -include flags in VERILATOR_CXXFLAGS; GCC cannot use a precompiled header
+# once another header was included, falls back to the (non-existent) plain file and fails.
+# Drop the PCH -include (the generated .cpp files include what they need themselves).
+VERILATOR_SUBMAKE_OPTS := VK_PCH_I_FAST= VK_PCH_I_SLOW=
+
 PREPROC_DEFINES := \
 	+define+PRINTF_COND=\$$c\(\"verbose\",\"\&\&\"\,\"done_reset\"\) \
 	+define+STOP_COND=\$$c\(\"done_reset\"\)
@@ -167,6 +183,8 @@ VERILATOR_NONCC_OPTS = \
 	-Wno-fatal \
 	$(TIMESCALE_OPTS) \
 	$(MAX_WIDTH_OPTS) \
+	$(VERILATOR5_OPTS) \
+	$(COV_OPTS) \
 	$(PREPROC_DEFINES) \
 	--top-module $(VLOG_MODEL) \
 	--vpi \
@@ -199,8 +217,8 @@ VERILATOR_OPTS = $(VERILATOR_CC_OPTS) $(VERILATOR_NONCC_OPTS)
 #########################################################################################
 # verilator build paths and file names
 #########################################################################################
-model_dir = $(build_dir)/$(long_name)
-model_dir_debug = $(build_dir)/$(long_name).debug
+model_dir = $(build_dir)/$(long_name)$(subst -,.,$(COV_SUFFIX))
+model_dir_debug = $(build_dir)/$(long_name)$(subst -,.,$(COV_SUFFIX)).debug
 
 model_header = $(model_dir)/V$(VLOG_MODEL).h
 model_header_debug = $(model_dir_debug)/V$(VLOG_MODEL).h
@@ -227,10 +245,10 @@ $(model_mk_debug): $(sim_common_files) $(EXTRA_SIM_REQS)
 # invoke make to make verilator sim rules
 #########################################################################################
 $(sim): $(model_mk) $(dramsim_lib)
-	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir) -f V$(VLOG_MODEL).mk
+	$(MAKE) VM_PARALLEL_BUILDS=1 $(VERILATOR_SUBMAKE_OPTS) -C $(model_dir) -f V$(VLOG_MODEL).mk
 
 $(sim_debug): $(model_mk_debug) $(dramsim_lib)
-	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir_debug) -f V$(VLOG_MODEL).mk
+	$(MAKE) VM_PARALLEL_BUILDS=1 $(VERILATOR_SUBMAKE_OPTS) -C $(model_dir_debug) -f V$(VLOG_MODEL).mk
 
 #########################################################################################
 # create a verilator vpd rule
