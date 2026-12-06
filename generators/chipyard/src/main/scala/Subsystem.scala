@@ -74,7 +74,7 @@ class ChipyardSubsystem(implicit p: Parameters) extends BaseSubsystem
   with HasTiles
   with HasPeripheryDebug
   with CanHaveHTIF
-  with CanHaveChosenInDTS
+  with CanHaveChosenInDTS with CanHaveCacheFlexSpm // CacheFlex (TASK-8)
 {
   def coreMonitorBundles = tiles.map {
     case r: RocketTile => r.module.core.rocketImpl.coreMonitorBundle

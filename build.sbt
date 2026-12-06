@@ -102,10 +102,16 @@ lazy val rocketMacros  = (project in rocketChipDir / "macros")
     )
   )
 
+// CacheFlex (TASK-8): registry constants are consumed only from the generated Scala in the parent
+// repository's contracts/generated (IC-003); never restated by hand. Override with CACHEFLEX_CONTRACTS_DIR.
+lazy val cacheflexContractsDir = Def.setting(sys.env.get("CACHEFLEX_CONTRACTS_DIR").map(file(_)).getOrElse(
+  (ThisBuild / baseDirectory).value / ".." / ".." / "contracts" / "generated"))
+
 lazy val rocketchip = freshProject("rocketchip", rocketChipDir)
   .dependsOn(hardfloat, rocketMacros, cde)
   .settings(commonSettings)
   .settings(chiselSettings)
+  .settings(Compile / unmanagedSourceDirectories += cacheflexContractsDir.value)
   .settings(
     libraryDependencies ++= Seq(
       "org.scala-lang" % "scala-reflect" % scalaVersion.value,
