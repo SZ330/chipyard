@@ -27,7 +27,9 @@ class U50CacheFlexVLEN128Config extends Config(
 
 /** CacheFlex (TASK-8) TEST-ONLY: U50CacheFlexVLEN128 + the L2 MMIO sideband injector (L2 ctl space
   * 0x0201_0800..0x0201_09ff) used by tests/rtl_cf/l2_injector. NOT a named profile: an MMIO path to
-  * SPM slots would violate IC-004. */
+  * SPM slots would violate IC-004. TASK-22: also carries the simulation-only first-touch conversion
+  * monitor (WithCacheFlexConvTrace, CF_CONV lines on stderr). */
 class U50CacheFlexVLEN128DebugConfig extends Config(
+  new freechips.rocketchip.cacheflex.WithCacheFlexConvTrace ++
   new freechips.rocketchip.cacheflex.WithCacheFlexDebugInjector ++
   new U50CacheFlexVLEN128Config)
