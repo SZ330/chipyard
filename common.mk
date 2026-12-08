@@ -75,6 +75,8 @@ else
 endif
 
 SOURCE_DIRS = $(addprefix $(base_dir)/,generators sims/firesim/sim tools/barstools fpga/fpga-shells fpga/src)
+# CacheFlex: generated registry constants live in the parent repository (see build.sbt)
+SOURCE_DIRS += $(wildcard $(abspath $(base_dir)/../../hw/generated))
 SCALA_SOURCES = $(call lookup_srcs,$(SOURCE_DIRS),scala)
 VLOG_SOURCES = $(call lookup_srcs,$(SOURCE_DIRS),sv) $(call lookup_srcs,$(SOURCE_DIRS),v)
 # This assumes no SBT meta-build sources
