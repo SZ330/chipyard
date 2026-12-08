@@ -1,35 +1,33 @@
 package chipyard
 
 import org.chipsalliance.cde.config.{Config}
+import _root_.cacheflex.{CacheFlexParams => P}
 
 // ---------------------------------------------------------------------------------------------
-// CacheFlex named profiles (MICROARCH_HW_SPEC.md §2, TASK-8 Phase 2 Stage A, Milestone M1).
-// Both are derived from SmallBobcatV128Config with the ratified L2 geometry (L2-001 §2: 512 KiB,
-// 8 ways, 64 B lines, nBanks = 1). The SPM event-counter CSR block is part of the common base of
-// every named profile (ISA_ABI_SPEC.md §4), so BL reads real zeros; the CF profile differs from its
-// BL partner ONLY by the CacheFlex fragment (WithCacheFlex).
+// CacheFlex named profiles (specs/MICROARCH_RTL_SPEC.md §4, contracts/interface_registry.json
+// `profiles`). L2 geometry from the registry: 512 KiB, 8 ways, 1024 sets, 64 B lines, 1 bank.
+// No RoCC accelerator anywhere (ISA_ABI_SPEC.md §1: CacheFlex owns custom-0 / custom-1).
 // ---------------------------------------------------------------------------------------------
 
-/** Common base of the VLEN=128 named profiles. */
-class CacheFlexBaseV128Config extends Config(
-  new freechips.rocketchip.cacheflex.WithSpmCounters ++
-  new freechips.rocketchip.subsystem.WithInclusiveCache(nWays = 8, capacityKB = 512) ++ // L2-001 geometry (same values as AbstractConfig)
-  new SmallBobcatV128Config)
-
-/** BL: OcelotReference128. */
-class OcelotReference128Config extends Config(
-  new CacheFlexBaseV128Config)
-
-/** CF: U50CacheFlexVLEN128 = OcelotReference128 + the CacheFlex fragment. */
-class U50CacheFlexVLEN128Config extends Config(
+/** The CacheFlex fragment (core SPM unit + CSRs/counters + L2 SPM engine) on a 512 KiB 8-way 1-bank L2.
+  * WithNBanks(1) sits to the RIGHT of WithInclusiveCache so that WithInclusiveCache's
+  * `up(BankedL2Key).nBanks` sees 1 when it derives sets = capacity / (64 B * ways * nBanks) = 1024. */
+class WithCacheFlexL2 extends Config(
   new freechips.rocketchip.cacheflex.WithCacheFlex ++
-  new CacheFlexBaseV128Config)
+  new freechips.rocketchip.subsystem.WithInclusiveCache(nWays = P.L2_WAYS, capacityKB = P.L2_SIZE_BYTES / 1024) ++
+  new freechips.rocketchip.subsystem.WithNBanks(1))
 
-/** CacheFlex (TASK-8) TEST-ONLY: U50CacheFlexVLEN128 + the L2 MMIO sideband injector (L2 ctl space
-  * 0x0201_0800..0x0201_09ff) used by tests/rtl_cf/l2_injector. NOT a named profile: an MMIO path to
-  * SPM slots would violate IC-004. TASK-22: also carries the simulation-only first-touch conversion
-  * monitor (WithCacheFlexConvTrace, CF_CONV lines on stderr). */
-class U50CacheFlexVLEN128DebugConfig extends Config(
-  new freechips.rocketchip.cacheflex.WithCacheFlexConvTrace ++
-  new freechips.rocketchip.cacheflex.WithCacheFlexDebugInjector ++
-  new U50CacheFlexVLEN128Config)
+/** VLEN = 256 (vlenb = 32 B, 32 B sub-slot spm_ld / spm_st) */
+class CacheFlexVLEN256Config extends Config(
+  new WithCacheFlexL2 ++
+  new SmallBobcatConfig)
+
+/** VLEN = 512 (vlenb = 64 B, one slot) */
+class CacheFlexVLEN512Config extends Config(
+  new WithCacheFlexL2 ++
+  new SmallBobcatV512Config)
+
+/** VLEN = 1024 (vlenb = 128 B, two contiguous slots) */
+class CacheFlexVLEN1024Config extends Config(
+  new WithCacheFlexL2 ++
+  new SmallBobcatV1024Config)
