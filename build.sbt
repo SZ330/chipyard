@@ -106,6 +106,9 @@ lazy val rocketchip = freshProject("rocketchip", rocketChipDir)
   .dependsOn(hardfloat, rocketMacros, cde)
   .settings(commonSettings)
   .settings(chiselSettings)
+  .settings( // CacheFlex: constants generated from contracts/interface_registry.json (repo-root hw/generated)
+    Compile / unmanagedSourceDirectories += (ThisBuild / baseDirectory).value / ".." / ".." / "hw" / "generated"
+  )
   .settings(
     libraryDependencies ++= Seq(
       "org.scala-lang" % "scala-reflect" % scalaVersion.value,

@@ -125,6 +125,11 @@ VERILATOR_OPT_FLAGS ?= \
 	--output-split 10000 \
 	--output-split-cfuncs 100
 
+# CacheFlex: Verilator >= 5 (host 5.050) needs explicit --no-timing for the JTAG/SimDTM
+# behavioural models and reports Ocelot's implicit enum conversions as errors.
+VERILATOR5_OPTS := $(shell verilator --version | perl -lne 'if (/Verilator (\d+)\./ && $$1 >= 5) { print "--no-timing -Wno-ENUMVALUE"; }')
+VERILATOR_OPT_FLAGS += $(VERILATOR5_OPTS)
+
 # default flags added for external IP (cva6/NVDLA)
 VERILOG_IP_VERILATOR_FLAGS := \
 	--unroll-count 256 \
