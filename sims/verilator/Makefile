@@ -165,6 +165,8 @@ VERILATOR_NONCC_OPTS = \
 	$(VERILATOR_OPT_FLAGS) \
 	$(PLATFORM_OPTS) \
 	-Wno-fatal \
+	--no-timing \
+	-Wno-ENUMVALUE \
 	$(TIMESCALE_OPTS) \
 	$(MAX_WIDTH_OPTS) \
 	$(PREPROC_DEFINES) \
@@ -227,10 +229,12 @@ $(model_mk_debug): $(sim_common_files) $(EXTRA_SIM_REQS)
 # invoke make to make verilator sim rules
 #########################################################################################
 $(sim): $(model_mk) $(dramsim_lib)
-	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir) -f V$(VLOG_MODEL).mk
+	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir) -f V$(VLOG_MODEL).mk \
+		'VK_PCH_I_FAST=-include V$(VLOG_MODEL)__pch.h' 'VK_PCH_I_SLOW=-include V$(VLOG_MODEL)__pch.h'
 
 $(sim_debug): $(model_mk_debug) $(dramsim_lib)
-	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir_debug) -f V$(VLOG_MODEL).mk
+	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir_debug) -f V$(VLOG_MODEL).mk \
+		'VK_PCH_I_FAST=-include V$(VLOG_MODEL)__pch.h' 'VK_PCH_I_SLOW=-include V$(VLOG_MODEL)__pch.h'
 
 #########################################################################################
 # create a verilator vpd rule
