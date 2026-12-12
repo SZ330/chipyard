@@ -151,6 +151,16 @@ PLATFORM_OPTS = $(shell \
 # Use --timescale to approximate timescale behavior of pre-4.034
 TIMESCALE_OPTS := $(shell verilator --version | perl -lne 'if (/(\d.\d+)/ && $$1 >= 4.034) { print "--timescale 1ns/1ps"; }')
 
+# CacheFlex: Verilator 5 requires an explicit timing mode (SimJTAG uses delays) and reports the
+# Ocelot VPU's implicit bit->enum conversions as ENUMVALUE errors.
+V5_OPTS := $(shell verilator --version | perl -lne 'if (/(\d+)\.(\d+)/ && $$1 >= 5) { print "--no-timing -Wno-ENUMVALUE"; }')
+# Verilator 5 compiles a precompiled header that must be the first -include, but the CFLAGS below
+# -include other files first, so GCC would reject the .gch: include the plain header instead.
+V5_PCH_OPTS = $(if $(V5_OPTS),VK_PCH_I_FAST="-include V$(VLOG_MODEL)__pch.h" VK_PCH_I_SLOW="-include V$(VLOG_MODEL)__pch.h")
+# Extra variables for the generated model makefile (e.g. CXX=... LINK=... AR=... for a relocated
+# Verilator package whose verilated.mk names its build-machine compiler).
+VERILATOR_SUBMAKE_OPTS ?=
+
 # see: https://github.com/ucb-bar/riscv-mini/issues/31
 MAX_WIDTH_OPTS = $(shell verilator --version | perl -lne 'if (/(\d.\d+)/ && $$1 > 4.016) { print "--max-num-width 1048576"; }')
 
@@ -166,6 +176,7 @@ VERILATOR_NONCC_OPTS = \
 	$(PLATFORM_OPTS) \
 	-Wno-fatal \
 	$(TIMESCALE_OPTS) \
+	$(V5_OPTS) \
 	$(MAX_WIDTH_OPTS) \
 	$(PREPROC_DEFINES) \
 	--top-module $(VLOG_MODEL) \
@@ -227,10 +238,10 @@ $(model_mk_debug): $(sim_common_files) $(EXTRA_SIM_REQS)
 # invoke make to make verilator sim rules
 #########################################################################################
 $(sim): $(model_mk) $(dramsim_lib)
-	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir) -f V$(VLOG_MODEL).mk
+	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir) -f V$(VLOG_MODEL).mk $(V5_PCH_OPTS) $(VERILATOR_SUBMAKE_OPTS)
 
 $(sim_debug): $(model_mk_debug) $(dramsim_lib)
-	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir_debug) -f V$(VLOG_MODEL).mk
+	$(MAKE) VM_PARALLEL_BUILDS=1 -C $(model_dir_debug) -f V$(VLOG_MODEL).mk $(V5_PCH_OPTS) $(VERILATOR_SUBMAKE_OPTS)
 
 #########################################################################################
 # create a verilator vpd rule

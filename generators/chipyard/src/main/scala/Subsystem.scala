@@ -76,6 +76,15 @@ class ChipyardSubsystem(implicit p: Parameters) extends BaseSubsystem
   with CanHaveHTIF
   with CanHaveChosenInDTS
 {
+  // CacheFlex: bind the L2's SPM port sink (registered while the L2 was built) to the BOOM tile's SPM port
+  {
+    val cfSinks   = freechips.rocketchip.tile.CacheFlexWiring.takeL2()
+    val cfSources = tiles.collect { case b: BoomTile => b.cacheFlexNode }.flatten
+    require(cfSinks.size == cfSources.size,
+      s"CacheFlex: ${cfSources.size} tile SPM port(s) but ${cfSinks.size} L2 SPM port(s) (one BOOM tile, one L2 bank)")
+    (cfSinks zip cfSources).foreach { case (sink, src) => sink := src }
+  }
+
   def coreMonitorBundles = tiles.map {
     case r: RocketTile => r.module.core.rocketImpl.coreMonitorBundle
     case b: BoomTile => b.module.core.coreMonitorBundle

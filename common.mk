@@ -161,6 +161,13 @@ SFC_MFC_TARGETS = \
 	$(MFC_BB_MODS_FILELIST) \
 	$(GEN_COLLATERAL_DIR)
 
+# CacheFlex: firtool is configurable. Chipyard pins firtool 1.30.0; newer firtool (e.g. 1.65)
+# dropped --dedup/--emit-metadata/--repl-seq-mem-circuit (now default behaviour) and cannot
+# lower ports that carry (debug-only) DontTouch annotations on aggregates, so for it those
+# annotations are dropped (they only restrict optimisation, never change function).
+FIRTOOL ?= firtool
+FIRTOOL_LEGACY ?= $(shell $(FIRTOOL) --help 2>/dev/null | grep -q -- '--emit-metadata' && echo 1)
+
 SFC_REPL_SEQ_MEM = --infer-rw --repl-seq-mem -c:$(MODEL):-o:$(SFC_SMEMS_CONF)
 MFC_BASE_LOWERING_OPTIONS = emittedLineLength=2048,noAlwaysComb,disallowLocalVariables,verifLabels,locationInfoStyle=wrapInAtSquareBracket
 
@@ -209,11 +216,12 @@ $(SFC_MFC_TARGETS) &: $(FIRRTL_FILE) $(FINAL_ANNO_FILE) $(SFC_LEVEL) $(EXTRA_FIR
 	@if [ $(SFC_LEVEL) = low ]; then cat $(SFC_ANNO_FILE) | jq 'del(.[] | select(.target | test("io.cpu"))?)' > $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json; fi
 	@if [ $(SFC_LEVEL) = low ]; then cat $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json | jq 'del(.[] | select(.class | test("SRAMAnnotation"))?)' > $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json; fi
 	@if [ $(SFC_LEVEL) = low ]; then cat $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json > $(SFC_ANNO_FILE) && rm $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json && rm $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json; fi
-	firtool \
+	@if [ -z "$(FIRTOOL_LEGACY)" ]; then jq 'del(.[] | select(.class == "firrtl.transforms.DontTouchAnnotation"))' $(SFC_ANNO_FILE) > $(TMP_DIR)/no-donttouch.sfc.anno.json && mv $(TMP_DIR)/no-donttouch.sfc.anno.json $(SFC_ANNO_FILE); fi
+	$(FIRTOOL) \
 		--format=fir \
-		--dedup \
+		$(if $(FIRTOOL_LEGACY),--dedup) \
 		--export-module-hierarchy \
-		--emit-metadata \
+		$(if $(FIRTOOL_LEGACY),--emit-metadata) \
 		--verify-each=true \
 		--warn-on-unprocessed-annotations \
 		--disable-annotation-classless \
@@ -222,7 +230,7 @@ $(SFC_MFC_TARGETS) &: $(FIRRTL_FILE) $(FINAL_ANNO_FILE) $(SFC_LEVEL) $(EXTRA_FIR
 		--lowering-options=$(MFC_LOWERING_OPTIONS) \
 		--repl-seq-mem \
 		--repl-seq-mem-file=$(MFC_SMEMS_CONF) \
-		--repl-seq-mem-circuit=$(MODEL) \
+		$(if $(FIRTOOL_LEGACY),--repl-seq-mem-circuit=$(MODEL)) \
 		--annotation-file=$(SFC_ANNO_FILE) \
 		--split-verilog \
 		-o $(GEN_COLLATERAL_DIR) \

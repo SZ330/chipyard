@@ -118,6 +118,9 @@ lazy val rocketchip = freshProject("rocketchip", rocketChipDir)
     semanticdbVersion := scalafixSemanticdb.revision,
     scalacOptions += "-Ywarn-unused"
   )
+  .settings( // CacheFlex: constants generated from contracts/interface_registry.json (package cacheflex)
+    Compile / unmanagedSourceDirectories += (chipyardRoot / baseDirectory).value / ".." / ".." / "hw" / "generated"
+  )
 lazy val rocketLibDeps = (rocketchip / Keys.libraryDependencies)
 
 
