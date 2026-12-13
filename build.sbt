@@ -181,6 +181,8 @@ lazy val boom = (project in file("generators/boom"))
   .dependsOn(rocketchip)
   .settings(libraryDependencies ++= rocketLibDeps.value)
   .settings(commonSettings)
+  // CacheFlex: constants generated from contracts/interface_registry.json (repo-root hw/generated)
+  .settings(Compile / unmanagedSourceDirectories += (ThisBuild / baseDirectory).value / ".." / ".." / "hw" / "generated")
 
 lazy val cva6 = (project in file("generators/cva6"))
   .dependsOn(rocketchip)

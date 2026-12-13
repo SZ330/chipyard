@@ -190,6 +190,10 @@ else
 endif
 	if [ $(SFC_LEVEL) = low ]; then jq -s '[.[][]]' $(EXTRA_ANNO_FILE) $(SFC_EXTRA_ANNO_FILE) > $(FINAL_ANNO_FILE); fi
 	if [ $(SFC_LEVEL) = none ]; then cat $(EXTRA_ANNO_FILE) > $(FINAL_ANNO_FILE); fi
+	# CacheFlex: BoringUtils wiring annotations are resolved by firtool, not by the Scala FIRRTL compiler
+	# (SFC's WiringTransform would emit legacy `validif` that firtool 1.30 cannot parse)
+	jq '[.[] | select(.class | test("firrtl.passes.wiring"))]' $(FINAL_ANNO_FILE) > $(build_dir)/wiring.anno.json
+	jq '[.[] | select(tostring | test("firrtl.passes.wiring") | not)]' $(FINAL_ANNO_FILE) > $(FINAL_ANNO_FILE).tmp && mv $(FINAL_ANNO_FILE).tmp $(FINAL_ANNO_FILE)
 
 $(SFC_MFC_TARGETS) &: private TMP_DIR := $(shell mktemp -d -t cy-XXXXXXXX)
 $(SFC_MFC_TARGETS) &: $(FIRRTL_FILE) $(FINAL_ANNO_FILE) $(SFC_LEVEL) $(EXTRA_FIRRTL_OPTIONS)
@@ -209,6 +213,7 @@ $(SFC_MFC_TARGETS) &: $(FIRRTL_FILE) $(FINAL_ANNO_FILE) $(SFC_LEVEL) $(EXTRA_FIR
 	@if [ $(SFC_LEVEL) = low ]; then cat $(SFC_ANNO_FILE) | jq 'del(.[] | select(.target | test("io.cpu"))?)' > $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json; fi
 	@if [ $(SFC_LEVEL) = low ]; then cat $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json | jq 'del(.[] | select(.class | test("SRAMAnnotation"))?)' > $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json; fi
 	@if [ $(SFC_LEVEL) = low ]; then cat $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json > $(SFC_ANNO_FILE) && rm $(TMP_DIR)/unnec-anno-deleted.sfc.anno.json && rm $(TMP_DIR)/unnec-anno-deleted2.sfc.anno.json; fi
+	jq -s '[.[][]]' $(SFC_ANNO_FILE) $(build_dir)/wiring.anno.json > $(SFC_ANNO_FILE).tmp && mv $(SFC_ANNO_FILE).tmp $(SFC_ANNO_FILE)
 	firtool \
 		--format=fir \
 		--dedup \
